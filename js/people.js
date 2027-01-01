@@ -17,6 +17,17 @@ export const LOOKS = [BODY, SKIN, STYLE, HAIR, TOP, OUTFIT, BOTTOM, FACE, EXTRA]
 export const READY = [[['Yellow shirt', [0, 1, 2, 1, 2, 1, 1, 0, 0]], ['Cream knit', [0, 2, 0, 0, 1, 3, 1, 0, 1]], ['Space buns', [0, 0, 1, 0, 1, 3, 0, 1, 0]], ['Curls and teal', [0, 3, 3, 1, 4, 5, 2, 3, 1]]], [['Pink stripes', [1, 1, 1, 1, 3, 2, 0, 0, 0]], ['Black hoodie', [1, 0, 1, 2, 0, 0, 2, 0, 0]], ['Camel cardigan', [1, 0, 0, 0, 5, 4, 4, 2, 0]], ['Overshirt', [1, 1, 3, 1, 5, 1, 3, 4, 0]]]];
 export const choices = (i, body) => Array.isArray(LOOKS[i][0]) ? LOOKS[i][body] : LOOKS[i];
 
+/* characters made from the reference pictures: one textured mesh each, on the same skeleton */
+export const CAST = [['yellow', 'Yellow shirt', 0]];
+const clib = {}, cwait = {};
+export function readyCast(i) {
+  const k = CAST[i][0], u = e => new URL(`../cast/${k}.${e}`, import.meta.url);
+  return cwait[k] ||= Promise.all([fetch(u('glb')).then(r => { if (!r.ok) throw new Error('cast ' + r.status); return r.arrayBuffer(); }), fetch(u('webp')).then(r => { if (!r.ok) throw new Error('cast ' + r.status); return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none' }))]).then(([b, im]) => {
+    const n = new DataView(b).getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 20, n))).extras, t = new T.Texture(im); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+    return clib[k] = { J, geo: unpack(b, 28 + n, J.parts.all), t };
+  }).catch(e => { cwait[k] = null; throw e; });
+}
+
 /* load one body: its bones, and every piece of hair and clothing */
 const lib = [null, null], wait = [null, null];
 export function ready(g) {
@@ -29,7 +40,7 @@ function unpack(b, o, p) {
   const g = new T.BufferGeometry(), q = new Uint16Array(b.slice(o + p.p, o + p.p + p.n * 6)), P = new Float32Array(p.n * 3), t = new Uint16Array(b.slice(o + p.uv, o + p.uv + p.n * 4)), U = new Float32Array(p.n * 2);
   for (let i = 0; i < P.length; i++) P[i] = p.lo[i % 3] + q[i] / 65535 * p.sc[i % 3]; for (let i = 0; i < U.length; i++) U[i] = p.ul[i % 2] + t[i] / 65535 * p.us[i % 2];
   g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setAttribute('normal', new T.BufferAttribute(new Int8Array(b.slice(o + p.nr, o + p.nr + p.n * 3)), 3, true));
-  g.setAttribute('color', new T.BufferAttribute(new Uint8Array(b.slice(o + p.c, o + p.c + p.n * 4)), 4, true)); g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(b.slice(o + p.j, o + p.j + p.n * 4)), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(b.slice(o + p.w, o + p.w + p.n * 4)), 4, true));
+  if (p.c !== undefined) g.setAttribute('color', new T.BufferAttribute(new Uint8Array(b.slice(o + p.c, o + p.c + p.n * 4)), 4, true)); g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(b.slice(o + p.j, o + p.j + p.n * 4)), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(b.slice(o + p.w, o + p.w + p.n * 4)), 4, true));
   g.setIndex(new T.BufferAttribute(p.n < 65536 ? new Uint16Array(b.slice(o + p.ix, o + p.ix + p.i * 2)) : new Uint32Array(b.slice(o + p.ix, o + p.ix + p.i * 4)), 1));
   if (p.m) { g.morphTargetsRelative = true; g.morphAttributes.position = ['blink', 'smile', 'open', 'brow'].map(k => { const d = new Int16Array(b.slice(o + p.m[k], o + p.m[k] + p.n * 6)), f = new Float32Array(d.length); for (let i = 0; i < f.length; i++) f[i] = d[i] / 32767 * .06; return new T.BufferAttribute(f, 3); }); }
   g.computeBoundingSphere(); return g;
@@ -101,7 +112,25 @@ function fill(root, l, L) {
   const cup = J.cup = new T.Group(), c1 = new T.Mesh(new T.CylinderGeometry(.034, .026, .07, 20), new T.MeshStandardMaterial({ color: '#f0e3cf', roughness: .35 })), c2 = new T.Mesh(new T.CylinderGeometry(.031, .031, .004, 20), new T.MeshStandardMaterial({ color: '#a8622f', roughness: .25 })); c2.position.y = .032; cup.add(c1, c2); hang('hand_r', cup); cup.position.copy(H('middle_01_r').lerp(H('thumb_03_r'), .5)).sub(H('hand_r')); cup.visible = false;
   root.userData.J = J;
 }
+const LUTG = `uniform sampler2D lut;uniform float ex,gon;
+vec3 grade(vec3 c){c=(log2(max(c*ex,vec3(1e-6)))+10.)/16.5;c=clamp(c,0.,1.)*31.;float b=floor(c.b),f=c.b-b;vec2 p=vec2((c.r+.5)/1024.,(c.g+.5)/32.);vec3 a=texture2D(lut,p+vec2(b/32.,0.)).rgb,d=texture2D(lut,p+vec2(min(b+1.,31.)/32.,0.)).rgb;a=mix(a,d,f);return a*(a*(a*.305306011+.682171111)+.012522878);}
+`;
+function fillCast(root, L) {
+  const { bone, top: rt, al, sk, H } = rig(L), body = new T.Group(); root.add(body); body.add(rt); const inf = [0, 0, 0, 0], J = { root, body, bone, al, inf, hipY: H('thigh_l').y, q: {} }, fc = { value: new T.Vector3() }, V4 = a => new T.Vector4(...a), [e0, e1] = L.J.eye, mo = L.J.mouth;
+  const m = new T.MeshStandardMaterial({ map: L.t, roughness: .72, side: T.DoubleSide }); m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { lut: GR.lut, ex: GR.ex, gon: GR.on, fc, e0: { value: V4(e0) }, e1: { value: V4(e1) }, mo: { value: new T.Vector3(...mo) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 bp;varying float bn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nbp=position;bn=normal.z;');
+    // the face is painted, so lids and lips are drawn over it: fc = blink, open mouth
+    s.fragmentShader = LUTG + 'varying vec3 bp;varying float bn;uniform vec3 fc,mo;uniform vec4 e0,e1;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+{float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=max(vec3(0.),mix(vec3(l),diffuseColor.rgb,1.32))*1.12;}
+if(bn>.0&&fc.x>.02)for(int i=0;i<2;i++){vec4 e=i==0?e0:e1;vec2 d=(bp.xy-e.xy)/e.zw;float r=length(d);if(r<1.18){vec3 sk=textureLod(map,vMapUv,0.).rgb;vec3 lid=vec3(.82,.47,.32);float ly=mix(1.25,-.55-.25*(1.-d.x*d.x),fc.x),k=smoothstep(ly-.05,ly+.05,d.y)*smoothstep(1.16,.98,r);diffuseColor.rgb=mix(diffuseColor.rgb,lid,k);float ln=smoothstep(.17,.06,abs(d.y-ly))*smoothstep(1.1,.95,r)*smoothstep(.05,.3,fc.x);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.014,.012),ln);}}
+if(bn>.0&&fc.y>.04){vec2 d=(bp.xy-mo.xy+vec2(0.,mo.z*.16*fc.y))/vec2(mo.z*(.50+.12*fc.y),mo.z*.52*fc.y+.0001);d.y-=.34*d.x*d.x-.12;float r=length(d);float k=smoothstep(1.1,.86,r);vec3 c=mix(vec3(.10,.012,.016),vec3(.50,.11,.11),smoothstep(-.25,-.75,d.y));c=mix(c,vec3(.88,.83,.78),smoothstep(.50,.66,d.y)*smoothstep(.3,.5,fc.y));diffuseColor.rgb=mix(diffuseColor.rgb,c,k);}`)
+      .replace('#include <opaque_fragment>', `float rim=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);outgoingLight+=rim*reflectedLight.indirectDiffuse*.6;if(gon>.5)outgoingLight=grade(outgoingLight);\n#include <opaque_fragment>`); };
+  m.customProgramCacheKey = () => 'cast'; const s = new T.SkinnedMesh(L.geo, m); s.bind(sk, new T.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; body.add(s); J.fc = fc.value; J.mat = m; J.cast = 1;
+  const cup = J.cup = new T.Group(), c1 = new T.Mesh(new T.CylinderGeometry(.034, .026, .07, 20), new T.MeshStandardMaterial({ color: '#f0e3cf', roughness: .35 })), c2 = new T.Mesh(new T.CylinderGeometry(.031, .031, .004, 20), new T.MeshStandardMaterial({ color: '#a8622f', roughness: .25 })); c2.position.y = .032; cup.add(c1, c2); bone.hand_r.add(cup); cup.position.copy(H('middle_01_r').lerp(H('thumb_03_r'), .5)).sub(H('hand_r')); cup.visible = false; root.userData.J = J;
+}
 export function makePerson(l) {
+  if (l[9] > 0 && CAST[l[9] - 1]) { const root = new T.Group(), i = l[9] - 1, L = clib[CAST[i][0]]; if (L) fillCast(root, L); else readyCast(i).then(L => { if (!root.userData.off) fillCast(root, L); }).catch(e => console.error(e)); return root; }
   const root = new T.Group(), g = l[0] ? 1 : 0; l = l.slice();
   if (lib[g]) fill(root, l, lib[g]); else ready(g).then(L => { if (!root.userData.off) fill(root, l, L); }).catch(e => console.error(e));
   return root;
@@ -147,8 +176,10 @@ export function pose(root, p, t, dt, seatY = 0) {
     const a = A[i].map((v, j) => to('a' + i + j, v)), l = L[i].map((v, j) => to('l' + i + j, v));
     Q1.setFromEuler(E1.set(a[0], 0, a[1])); Q3.copy(Q1).multiply(J.al['upperarm_' + sd]); B['upperarm_' + sd].quaternion.copy(Q3); Q2.copy(Q1).multiply(Q4.setFromEuler(E2.set(a[2], 0, a[3], 'XZY'))).multiply(J.al['lowerarm_' + sd]); B['lowerarm_' + sd].quaternion.copy(Q3.invert()).multiply(Q2);
     Q1.setFromEuler(E1.set(l[0], l[1], sit ? 0 : (i ? -1 : 1) * .055, 'YXZ')); Q3.copy(Q1).multiply(J.al['thigh_' + sd]); B['thigh_' + sd].quaternion.copy(Q3); Q2.copy(Q1).multiply(Q4.setFromEuler(E2.set(l[2], 0, l[3]))).multiply(J.al['calf_' + sd]); B['calf_' + sd].quaternion.copy(Q3.invert()).multiply(Q2);
+    { const k = to('ft' + i, p.sit === 'cross' ? 1 : 0); if (B['foot_' + sd]) { const sx = Math.sign(B['thigh_' + sd].position.x) || 1; Q4.setFromEuler(E2.set(.1, sx * .55, -sx * 1.45, 'YXZ')); E2.order = 'XYZ'; B['foot_' + sd].quaternion.set(0, 0, 0, 1).slerp(Q2.invert().multiply(Q4), k); } }
   });
   E1.order = 'XYZ';
   const bl = (s * .29 + off) % 1 < .035 ? 1 : shut; J.inf[0] += (bl * 1.28 - J.inf[0]) * Math.min(1, dt * 26); J.inf[1] = to('sm', smile, f * .7); J.inf[2] = to('op', open, Math.min(1, dt * 18)); J.inf[3] = to('br', brow, f * .7);
+  if (J.fc) { J.fc.x = Math.min(1, J.inf[0]); J.fc.y = Math.min(1, J.inf[2]); }
   J.cup.visible = !!p.chai && !e; if (J.cup.visible) { B.hand_r.updateWorldMatrix(true, false); B.hand_r.getWorldQuaternion(Q1).invert(); J.cup.quaternion.copy(Q1); } if (J.wings) J.wings.forEach((g, i) => { g.rotation.y = (i ? 1 : -1) * (.10 + Math.sin(s * 2.4) * .24); });
 }
