@@ -21,7 +21,7 @@ export const choices = (i, body) => Array.isArray(LOOKS[i][0]) ? LOOKS[i][body] 
 export const CAST = [['yellow', 'Yellow shirt', 0]];
 const clib = {}, cwait = {};
 export function readyCast(i) {
-  const k = CAST[i][0], u = e => new URL(`../cast/${k}.${e}`, import.meta.url);
+  const k = CAST[i][0], u = e => new URL(`../cast/${k}.${e}?v=3`, import.meta.url);
   return cwait[k] ||= Promise.all([fetch(u('glb')).then(r => { if (!r.ok) throw new Error('cast ' + r.status); return r.arrayBuffer(); }), fetch(u('webp')).then(r => { if (!r.ok) throw new Error('cast ' + r.status); return r.blob(); }).then(b => createImageBitmap(b, { premultiplyAlpha: 'none' }))]).then(([b, im]) => {
     const n = new DataView(b).getUint32(12, true), J = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 20, n))).extras, t = new T.Texture(im); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
     return clib[k] = { J, geo: unpack(b, 28 + n, J.parts.all), t };
@@ -122,10 +122,9 @@ function fillCast(root, L) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 bp;varying float bn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nbp=position;bn=normal.z;');
     // the face is painted, so lids and lips are drawn over it: fc = blink, open mouth
     s.fragmentShader = LUTG + 'varying vec3 bp;varying float bn;uniform vec3 fc,mo;uniform vec4 e0,e1;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-{float l=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=max(vec3(0.),mix(vec3(l),diffuseColor.rgb,1.32))*1.12;}
 if(bn>.0&&fc.x>.02)for(int i=0;i<2;i++){vec4 e=i==0?e0:e1;vec2 d=(bp.xy-e.xy)/e.zw;float r=length(d);if(r<1.18){vec3 sk=textureLod(map,vMapUv,0.).rgb;vec3 lid=vec3(.82,.47,.32);float ly=mix(1.25,-.55-.25*(1.-d.x*d.x),fc.x),k=smoothstep(ly-.05,ly+.05,d.y)*smoothstep(1.16,.98,r);diffuseColor.rgb=mix(diffuseColor.rgb,lid,k);float ln=smoothstep(.17,.06,abs(d.y-ly))*smoothstep(1.1,.95,r)*smoothstep(.05,.3,fc.x);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.014,.012),ln);}}
-if(bn>.0&&fc.y>.04){vec2 d=(bp.xy-mo.xy+vec2(0.,mo.z*.16*fc.y))/vec2(mo.z*(.50+.12*fc.y),mo.z*.52*fc.y+.0001);d.y-=.34*d.x*d.x-.12;float r=length(d);float k=smoothstep(1.1,.86,r);vec3 c=mix(vec3(.10,.012,.016),vec3(.50,.11,.11),smoothstep(-.25,-.75,d.y));c=mix(c,vec3(.88,.83,.78),smoothstep(.50,.66,d.y)*smoothstep(.3,.5,fc.y));diffuseColor.rgb=mix(diffuseColor.rgb,c,k);}`)
-      .replace('#include <opaque_fragment>', `float rim=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);outgoingLight+=rim*reflectedLight.indirectDiffuse*.6;if(gon>.5)outgoingLight=grade(outgoingLight);\n#include <opaque_fragment>`); };
+if(bn>.0&&fc.y>.04){vec2 d=(bp.xy-mo.xy+vec2(0.,mo.z*.20*fc.y))/vec2(mo.z*(.66+.06*fc.y),mo.z*(.10+.50*fc.y));d.y-=.42*d.x*d.x-.10;float r=length(d),k=smoothstep(1.08,.98,r)*smoothstep(.08,.3,fc.y);vec3 c=vec3(.17,.020,.024);c=mix(c,vec3(.60,.16,.15),smoothstep(-.18,-.40,d.y));c=mix(c,vec3(.86,.80,.74),smoothstep(.34,.44,d.y)*smoothstep(.35,.6,fc.y));c=mix(c,vec3(.68,.20,.17),smoothstep(.76,.84,r));diffuseColor.rgb=mix(diffuseColor.rgb,c,k);}`)
+      .replace('#include <opaque_fragment>', `float rim=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);outgoingLight+=rim*reflectedLight.indirectDiffuse*.3;if(gon>.5)outgoingLight=grade(outgoingLight);{vec3 al=max(diffuseColor.rgb,vec3(.004));outgoingLight=al*pow(clamp(outgoingLight/al,.02,2.2),vec3(.5))*1.04;}\n#include <opaque_fragment>`); };
   m.customProgramCacheKey = () => 'cast'; const s = new T.SkinnedMesh(L.geo, m); s.bind(sk, new T.Matrix4()); s.frustumCulled = false; s.castShadow = s.receiveShadow = true; body.add(s); J.fc = fc.value; J.mat = m; J.cast = 1;
   const cup = J.cup = new T.Group(), c1 = new T.Mesh(new T.CylinderGeometry(.034, .026, .07, 20), new T.MeshStandardMaterial({ color: '#f0e3cf', roughness: .35 })), c2 = new T.Mesh(new T.CylinderGeometry(.031, .031, .004, 20), new T.MeshStandardMaterial({ color: '#a8622f', roughness: .25 })); c2.position.y = .032; cup.add(c1, c2); bone.hand_r.add(cup); cup.position.copy(H('middle_01_r').lerp(H('thumb_03_r'), .5)).sub(H('hand_r')); cup.visible = false; root.userData.J = J;
 }
@@ -180,6 +179,6 @@ export function pose(root, p, t, dt, seatY = 0) {
   });
   E1.order = 'XYZ';
   const bl = (s * .29 + off) % 1 < .035 ? 1 : shut; J.inf[0] += (bl * 1.28 - J.inf[0]) * Math.min(1, dt * 26); J.inf[1] = to('sm', smile, f * .7); J.inf[2] = to('op', open, Math.min(1, dt * 18)); J.inf[3] = to('br', brow, f * .7);
-  if (J.fc) { J.fc.x = Math.min(1, J.inf[0]); J.fc.y = Math.min(1, J.inf[2]); }
+  if (J.fc) { J.fc.x = Math.min(1, J.inf[0]); { const o = Math.min(1, Math.max(0, (J.inf[2] - .3) / .5)); J.fc.y = o * o * (3 - 2 * o); } }
   J.cup.visible = !!p.chai && !e; if (J.cup.visible) { B.hand_r.updateWorldMatrix(true, false); B.hand_r.getWorldQuaternion(Q1).invert(); J.cup.quaternion.copy(Q1); } if (J.wings) J.wings.forEach((g, i) => { g.rotation.y = (i ? 1 : -1) * (.10 + Math.sin(s * 2.4) * .24); });
 }
